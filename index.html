@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ブース管理ツール</title>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--navy:#1a237e;--red:#ef5350;--green:#43a047;--blue:#1565c0;--orange:#f57c00;--bg:#f0f4f8;--border:#e8eaf6}
+body{font-family:'Hiragino Kaku Gothic ProN','メイリオ',sans-serif;background:var(--bg);min-height:100vh}
+.screen{display:none;flex-direction:column;min-height:100vh}.screen.active{display:flex}
+header{background:var(--navy);color:#fff;padding:12px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header h1{font-size:1rem;font-weight:700;flex:1}
+.hbtn{padding:6px 12px;border:none;border-radius:8px;cursor:pointer;font-size:0.78rem;font-weight:700;white-space:nowrap;transition:all .15s}
+#screen-events{background:var(--bg)}
+.event-list{padding:16px}
+.event-card{background:#fff;border-radius:14px;padding:16px 18px;margin-bottom:12px;border:2px solid var(--border);cursor:pointer;transition:all .2s;position:relative}
+.event-card:hover{border-color:var(--navy);box-shadow:0 4px 14px rgba(26,35,126,.12)}
+.event-card.archived{opacity:.5}
+.event-card.has-zero{border-left:4px solid var(--red)}
+.ev-name{font-size:1rem;font-weight:700;color:var(--navy);margin-bottom:4px}
+.ev-meta{font-size:0.75rem;color:#888;display:flex;gap:12px;flex-wrap:wrap}
+.ev-badge{padding:2px 10px;border-radius:20px;font-size:0.7rem;font-weight:700}
+.badge-active{background:#e8f5e9;color:#2e7d32}.badge-done{background:#fce4ec;color:#c62828}
+.badge-zero{background:#ffebee;color:#c62828;border:1px solid #ef9a9a}
+.ev-actions{position:absolute;top:12px;right:12px;display:flex;gap:6px}
+.icon-btn{background:none;border:none;cursor:pointer;font-size:1rem;padding:4px;border-radius:6px;transition:background .2s}
+.icon-btn:hover{background:#f5f5f5}
+#screen-create{background:#fff}
+.form-body{padding:20px;max-width:600px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+.field{display:flex;flex-direction:column;gap:6px}
+.field label{font-size:0.82rem;font-weight:700;color:#555}
+.field input,.field textarea{padding:10px 14px;border:2px solid #e0e0e0;border-radius:10px;font-size:0.85rem;outline:none;font-family:inherit;transition:border .2s}
+.field input:focus,.field textarea:focus{border-color:var(--navy)}
+.field textarea{resize:vertical;min-height:180px;line-height:1.6}
+.field .hint{font-size:0.73rem;color:#999;line-height:1.5}
+.template-btn{background:#e3f2fd;border:none;border-radius:8px;padding:7px 14px;font-size:0.78rem;cursor:pointer;color:#1565c0;font-weight:700;align-self:flex-start}
+#screen-booth{background:var(--bg)}
+.stats-bar{background:#fff;padding:10px 16px;display:flex;gap:16px;flex-wrap:wrap;border-bottom:2px solid #e0e0e0}
+.stat{display:flex;flex-direction:column;align-items:center}
+.stat-num{font-size:1.5rem;font-weight:900}.stat-label{font-size:0.65rem;color:#888;margin-top:1px}
+.s-red .stat-num{color:var(--red)}.s-navy .stat-num{color:var(--navy)}.s-green .stat-num{color:var(--green)}.s-orange .stat-num{color:var(--orange)}
+.toolbar{background:#fafafa;padding:8px 14px;display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid #e0e0e0;align-items:center}
+.toolbar-label{font-size:0.75rem;color:#777;font-weight:700;margin-right:4px}
+.zero-panel{margin:12px 14px 0;background:#fff8e1;border:2px solid #ffb300;border-radius:14px;padding:14px 16px;display:none}
+.zero-panel h3{color:#e65100;font-size:0.88rem;margin-bottom:10px}
+.zero-tags{display:flex;flex-wrap:wrap;gap:6px}
+.ztag{background:var(--red);color:#fff;padding:4px 10px;border-radius:20px;font-size:0.73rem;font-weight:700}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:10px;padding:12px 14px 40px}
+.card{background:#fff;border-radius:12px;padding:12px 12px 10px;box-shadow:0 1px 3px rgba(0,0,0,.07);border:2px solid var(--border);transition:all .2s;position:relative}
+.card.zero{border-color:var(--red);background:#fff5f5}.card.visited{border-color:#81c784}.card.hidden{display:none}
+.card-num{position:absolute;top:8px;right:8px;background:var(--navy);color:#fff;font-size:0.68rem;font-weight:900;padding:2px 7px;border-radius:5px}
+.card.zero .card-num{background:var(--red)}
+.card-name{font-size:0.75rem;font-weight:600;color:#333;line-height:1.55;min-height:44px;padding-right:36px;margin-bottom:10px}
+.counter{display:flex;align-items:center;justify-content:center;gap:8px}
+.cbtn{width:32px;height:32px;border:none;border-radius:50%;cursor:pointer;font-size:1.2rem;font-weight:900;display:flex;align-items:center;justify-content:center;transition:transform .1s}
+.cbtn:active{transform:scale(.88)}
+.cbtn.minus{background:#ffcdd2;color:#b71c1c}.cbtn.minus:hover{background:#ef9a9a}
+.cbtn.plus{background:#c8e6c9;color:#1b5e20}.cbtn.plus:hover{background:#81c784}
+.cval{font-size:1.5rem;font-weight:900;min-width:34px;text-align:center;color:var(--navy)}
+.card.zero .cval{color:var(--red)}
+body.locked .cbtn{pointer-events:none;opacity:.4}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:1000;display:none;align-items:center;justify-content:center;padding:20px}
+.modal-bg.open{display:flex}
+.modal{background:#fff;border-radius:18px;padding:24px;max-width:400px;width:100%;text-align:center}
+.modal h3{font-size:1rem;color:var(--navy);margin-bottom:16px}
+#qrcode{display:flex;justify-content:center;margin-bottom:14px}
+.modal-url{font-size:0.72rem;color:#888;word-break:break-all;margin-bottom:16px;background:#f5f5f5;padding:8px;border-radius:8px}
+.modal-btns{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.pwc-modal{background:#fff;border-radius:18px;padding:24px;max-width:380px;width:100%}
+.pwc-modal h3{color:var(--navy);font-size:1rem;margin-bottom:14px;text-align:center}
+.pwc-field{display:flex;flex-direction:column;gap:5px;margin-bottom:12px}
+.pwc-field label{font-size:0.78rem;font-weight:700;color:#555}
+.pwc-field input{padding:9px 12px;border:2px solid #e0e0e0;border-radius:8px;font-size:0.85rem;outline:none;transition:border .2s}
+.pwc-field input:focus{border-color:var(--navy)}
+.toast{position:fixed;bottom:24px;right:20px;background:#323232;color:#fff;padding:10px 20px;border-radius:10px;font-size:0.85rem;font-weight:700;opacity:0;pointer-events:none;transition:opacity .3s;z-index:9999}
+.toast.show{opacity:1}
+.btn{padding:8px 16px;border:none;border-radius:8px;cursor:pointer;font-size:0.82rem;font-weight:700;transition:all .2s}
+.btn-navy{background:var(--navy);color:#fff}.btn-navy:hover{background:#283593}
+.btn-red{background:var(--red);color:#fff}.btn-red:hover{background:#c62828}
+.btn-green{background:var(--green);color:#fff}.btn-green:hover{background:#2e7d32}
+.btn-blue{background:#29b6f6;color:#0d1b6e}.btn-blue:hover{background:#0288d1;color:#fff}
+.btn-gray{background:#90a4ae;color:#fff}.btn-gray:hover{background:#546e7a}
+.btn-orange{background:var(--orange);color:#fff}.btn-orange:hover{background:#e65100}
+.btn-outline{background:transparent;border:2px solid var(--navy);color:var(--navy)}.btn-outline:hover{background:var(--navy);color:#fff}
+.btn-sm{padding:5px 11px;font-size:0.75rem}.btn-full{width:100%}
+.sync-dot{width:8px;height:8px;border-radius:50%;background:#4caf50;display:inline-block;margin-right:4px;animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+.sync-dot.offline{background:#ef5350;animation:none}
+.lock-banner{background:#fff3e0;padding:8px 16px;font-size:0.78rem;color:#e65100;font-weight:700;display:none;align-items:center;gap:8px;border-bottom:2px solid #ffb300}
+.lock-banner.visible{display:flex}
+.role-badge{padding:3px 10px;border-radius:20px;font-size:0.72rem;font-weight:700}
+.role-admin{background:#fff3;color:#fff;border:1px solid #fff6}
+.role-user{background:#e8f5e920;color:#c8e6c9;border:1px solid #c8e6c940}
+@media(max-width:520px){
+  .grid{grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:8px;padding:10px 10px 30px}
+  .stats-bar{gap:10px}.stat-num{font-size:1.3rem}
+}
+#screen-password{background:var(--navy);align-items:center;justify-content:center;padding:24px}
+.pw-box{background:#fff;border-radius:20px;padding:36px 28px;max-width:360px;width:100%;text-align:center;box-shadow:0 8px 32px rgba(0,0,0,.3)}
+.pw-box h2{color:var(--navy);font-size:1.2rem;margin-bottom:6px}
+.pw-box p{color:#888;font-size:0.78rem;margin-bottom:24px}
+.pw-input{width:100%;padding:12px 16px;border:2px solid #e0e0e0;border-radius:10px;font-size:1rem;outline:none;text-align:center;letter-spacing:.1em;transition:border .2s;margin-bottom:14px}
+.pw-input:focus{border-color:var(--navy)}
+.pw-input.error{border-color:var(--red);animation:shake .3s}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.pw-error{color:var(--red);font-size:0.78rem;margin-bottom:12px;min-height:18px}
+</style>
+</head>
+<body>
+
+<!-- ========== PASSWORD SCREEN ========== -->
+<div id="screen-password" class="screen">
+  <div class="pw-box">
+    <div style="font-size:2.5rem;margin-bottom:12px">🔐</div>
+    <h2>ブース管理ツール</h2>
+    <p>スタッフ専用システムです<br>パスワードを入力してください</p>
+    <input id="pw-input" class="pw-input" type="password" placeholder="パスワード"
+      onkeydown="if(event.key==='Enter')checkPassword()" autocomplete="current-password">
+    <div class="pw-error" id="pw-error"></div>
+    <button class="btn btn-navy btn-full" onclick="checkPassword()" style="padding:12px;font-size:.9rem">✅ ログイン</button>
+  </div>
+</div>
+
+<!-- ========== EVENT LIST SCREEN ========== -->
+<div id="screen-events" class="screen">
+  <header>
+    <h1>📅 イベント管理</h1>
+    <span id="sync-status"><span class="sync-dot" id="sync-dot"></span><span id="sync-text" style="font-size:.75rem">接続中...</span></span>
+    <span id="role-badge-events" class="role-badge"></span>
+    <button class="hbtn btn-blue" onclick="showCreate()">＋ 新規イベント</button>
+  </header>
+  <div style="padding:14px 16px 4px;display:flex;gap:8px;flex-wrap:wrap">
+    <button class="btn btn-sm btn-outline" onclick="filterEvents('active')">開催中</button>
+    <button class="btn btn-sm btn-outline" onclick="filterEvents('all')">すべて</button>
+    <button class="btn btn-sm btn-outline" onclick="filterEvents('archived')">アーカイブ</button>
+  </div>
+  <div class="event-list" id="event-list">
+    <p style="color:#bbb;text-align:center;margin-top:40px;font-size:.9rem">イベントがありません</p>
+  </div>
+</div>
+
+<!-- ========== CREATE/EDIT EVENT SCREEN ========== -->
+<div id="screen-create" class="screen">
+  <header>
+    <button class="hbtn btn-gray" onclick="goEvents()">← 戻る</button>
+    <h1 id="create-title">新規イベント作成</h1>
+  </header>
+  <div class="form-body">
+    <input type="hidden" id="edit-event-id">
+    <div class="field"><label>イベント名 *</label><input id="ev-name" placeholder="例：第3回 医療系就職フェア"></div>
+    <div class="field"><label>開催日</label><input id="ev-date" type="date"></div>
+    <div class="field">
+      <label>ブース一覧（番号,名称 の形式で1行1ブース）*</label>
+      <button class="template-btn" onclick="insertTemplate()">📋 前回のブース配置を貼り付け</button>
+      <textarea id="ev-booths" placeholder="0,順天堂 東京江東高齢者医療センター&#10;1,湘南美容クリニック&#10;..."></textarea>
+      <span class="hint">※ 番号とブース名をカンマ区切りで入力。Excelからコピペも可。</span>
+    </div>
+    <button class="btn btn-navy btn-full" onclick="saveEvent()" style="padding:13px;font-size:.9rem">✅ 保存する</button>
+    <button class="btn btn-red btn-full" id="delete-btn" onclick="deleteEvent()" style="display:none">🗑️ このイベントを削除</button>
+    <button class="btn btn-gray btn-full" id="archive-btn" onclick="toggleArchive()" style="display:none">📦 アーカイブ</button>
+  </div>
+</div>
+
+<!-- ========== BOOTH SCREEN ========== -->
+<div id="screen-booth" class="screen">
+  <header>
+    <button class="hbtn btn-gray btn-sm" onclick="goEvents()">← 一覧</button>
+    <h1 id="booth-event-name" style="flex:1;font-size:.9rem"></h1>
+    <span><span class="sync-dot" id="sync-dot2"></span></span>
+    <span id="role-badge-booth" class="role-badge"></span>
+    <button class="hbtn btn-blue" onclick="openQR()">📱 共有</button>
+    <button class="hbtn" id="lock-btn" onclick="toggleLock()" style="background:#fff3;color:#fff">🔓 編集中</button>
+    <button class="hbtn btn-gray" onclick="editCurrentEvent()">✏</button>
+    <button class="hbtn btn-orange" id="pw-change-btn" onclick="openPwChange()" style="display:none">🔑 PW変更</button>
+  </header>
+
+  <div class="lock-banner" id="lock-banner">🔒 閲覧モード（カウント変更不可）　<button class="btn btn-sm btn-orange" onclick="toggleLock()">編集モードに切替</button></div>
+
+  <div class="stats-bar">
+    <div class="stat s-navy"><span class="stat-num" id="s-total">0</span><span class="stat-label">総ブース</span></div>
+    <div class="stat s-red"><span class="stat-num" id="s-zero">0</span><span class="stat-label">🔴 0名</span></div>
+    <div class="stat s-green"><span class="stat-num" id="s-active">0</span><span class="stat-label">🟢 訪問あり</span></div>
+    <div class="stat s-orange"><span class="stat-num" id="s-sum">0</span><span class="stat-label">累計訪問者</span></div>
+  </div>
+
+  <div class="zero-panel" id="zero-panel">
+    <h3>🔴 訪問者0名 ── 誘導対象ブース</h3>
+    <div class="zero-tags" id="zero-tags"></div>
+    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+      <button class="btn btn-green btn-sm" onclick="copyZeroList()">📋 リストをコピー</button>
+      <button class="btn btn-gray btn-sm" onclick="closeZeroPanel()">✕ 閉じる</button>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <span class="toolbar-label">抽出：</span>
+    <button class="btn btn-red btn-sm" onclick="extractZero()">🔴 0名のみ</button>
+    <button class="btn btn-green btn-sm" onclick="filterActive()">🟢 訪問ありのみ</button>
+    <button class="btn btn-blue btn-sm" onclick="showAll()">📋 全表示</button>
+    <button class="btn btn-gray btn-sm" id="reset-btn" onclick="confirmReset()" style="display:none">↺ リセット</button>
+  </div>
+
+  <div class="grid" id="grid"></div>
+</div>
+
+<!-- ========== QR MODAL ========== -->
+<div class="modal-bg" id="qr-modal">
+  <div class="modal">
+    <h3>📱 スタッフに共有</h3>
+    <div id="qrcode"></div>
+    <p class="modal-url" id="share-url"></p>
+    <p style="font-size:.75rem;color:#999;margin-bottom:12px">QRコードをスキャンして共有</p>
+    <div class="modal-btns">
+      <button class="btn btn-green btn-sm" onclick="copyUrl()">🔗 URLコピー</button>
+      <button class="btn btn-gray btn-sm" onclick="closeModal()">閉じる</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========== PW CHANGE MODAL ========== -->
+<div class="modal-bg" id="pwchange-modal">
+  <div class="pwc-modal">
+    <h3>🔑 パスワード変更</h3>
+    <div style="background:#e8eaf6;border-radius:8px;padding:8px 12px;margin-bottom:14px;font-size:0.75rem;color:#555;line-height:1.6">
+      変更したい欄だけ入力してください。<br>空欄の場合は現在のパスワードを維持します。
+    </div>
+    <div class="pwc-field">
+      <label>👑 管理者パスワード（新）</label>
+      <input id="new-admin-pw" type="password" placeholder="新しい管理者パスワード">
+    </div>
+    <div class="pwc-field">
+      <label>👤 ユーザーパスワード（新）</label>
+      <input id="new-user-pw" type="password" placeholder="新しいユーザーパスワード">
+    </div>
+    <div class="pwc-field">
+      <label>現在の管理者パスワード（確認用）*</label>
+      <input id="confirm-admin-pw" type="password" placeholder="現在の管理者パスワード">
+    </div>
+    <div style="display:flex;gap:8px;margin-top:6px">
+      <button class="btn btn-navy btn-full" onclick="savePwChange()">✅ 変更する</button>
+      <button class="btn btn-gray" onclick="closePwChange()">キャンセル</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ============================================================
+//  Firebase設定
+// ============================================================
+const FIREBASE_CONFIG = {
+  apiKey:      'AIzaSyDST98yK2TTQ9eo5_5QUgBC9xmPnxoj9Xk',
+  authDomain:  'booth-kanri.firebaseapp.com',
+  databaseURL: 'https://booth-kanri-default-rtdb.asia-southeast1.firebasedatabase.app',
+  projectId:   'booth-kanri',
+};
+
+// ============================================================
+//  PASSWORD AUTH（管理者 / ユーザー 2ロール）
+// ============================================================
+const PW_HASH_KEY = 'booth_auth_ok';
+const ROLE_KEY    = 'booth_role';
+
+const DEFAULT_ADMIN_HASH = 'db176baca75fd6eccafcfe45724d2c8e6cfee9e67c94954b38c296cc551b49e2';
+const DEFAULT_USER_HASH  = 'ae26467989deb5f74bbe1037ed97ba0ffb89876adcc9f70ca26c6cb2c64af3f8';
+
+async function sha256(str){
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+  return Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+
+// ★修正③: checkPassword → initFirebase()経由でFirebaseのPWを正しく取得
+async function checkPassword(){
+  const val  = document.getElementById('pw-input').value;
+  const hash = await sha256(val);
+
+  // Firebase初期化してからハッシュ取得
+  let adminHash = DEFAULT_ADMIN_HASH;
+  let userHash  = DEFAULT_USER_HASH;
+  try {
+    if(!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+    const tmpDb = firebase.database();
+    const snap  = await tmpDb.ref('config/passwords').once('value');
+    const cfg   = snap.val();
+    if(cfg?.adminHash) adminHash = cfg.adminHash;
+    if(cfg?.userHash)  userHash  = cfg.userHash;
+  } catch(e){
+    console.warn('Firebase PW取得失敗、デフォルトで認証:', e);
+  }
+
+  if(hash === adminHash){
+    sessionStorage.setItem(PW_HASH_KEY, '1');
+    sessionStorage.setItem(ROLE_KEY, 'admin');
+    document.getElementById('pw-error').textContent = '';
+    initFirebase();
+  } else if(hash === userHash){
+    sessionStorage.setItem(PW_HASH_KEY, '1');
+    sessionStorage.setItem(ROLE_KEY, 'user');
+    document.getElementById('pw-error').textContent = '';
+    initFirebase();
+  } else {
+    const input = document.getElementById('pw-input');
+    input.classList.add('error');
+    document.getElementById('pw-error').textContent = '❌ パスワードが違います';
+    input.value = '';
+    setTimeout(() => input.classList.remove('error'), 400);
+  }
+}
+
+function isAdmin(){ return sessionStorage.getItem(ROLE_KEY) === 'admin'; }
+
+// ============================================================
+//  VARIABLES
+// ============================================================
+const LAST_TEMPLATE_KEY = 'booth_last_template';
+let db, currentEventId, currentEventData, eventsRef, activeFilter = 'active';
+let locked = false;
+let boothsRef = null;
+
+// ============================================================
+//  STARTUP
+// ============================================================
+window.onload = function(){
+  if(sessionStorage.getItem(PW_HASH_KEY) === '1'){
+    initFirebase();
+  } else {
+    showScreen('password');
+    setTimeout(() => document.getElementById('pw-input').focus(), 100);
+  }
+};
+
+// ============================================================
+//  FIREBASE INIT
+// ============================================================
+function initFirebase(){
+  try{
+    if(!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+    db        = firebase.database();
+    eventsRef = db.ref('events');
+
+    db.ref('.info/connected').on('value', snap => {
+      const ok = snap.val();
+      ['sync-dot','sync-dot2'].forEach(id=>{
+        const el = document.getElementById(id);
+        if(el) el.className = 'sync-dot' + (ok ? '' : ' offline');
+      });
+      const st = document.getElementById('sync-text');
+      if(st) st.textContent = ok ? '同期中' : 'オフライン';
+    });
+
+    initApp();
+  } catch(e){
+    toast('❌ Firebase接続エラー: ' + e.message);
+  }
+}
+
+// ============================================================
+//  APP INIT
+// ============================================================
+function initApp(){
+  applyRoleUI();
+  showScreen('events');
+  listenEvents();
+  const params = new URLSearchParams(location.search);
+  const eid = params.get('event');
+  if(eid) openEvent(eid);
+}
+
+// ============================================================
+//  ロールUI制御
+// ============================================================
+function applyRoleUI(){
+  const admin = isAdmin();
+  const resetBtn = document.getElementById('reset-btn');
+  if(resetBtn) resetBtn.style.display = admin ? '' : 'none';
+  const pwBtn = document.getElementById('pw-change-btn');
+  if(pwBtn) pwBtn.style.display = admin ? '' : 'none';
+  const label = admin ? '👑 管理者' : '👤 ユーザー';
+  const cls   = admin ? 'role-badge role-admin' : 'role-badge role-user';
+  ['role-badge-events','role-badge-booth'].forEach(id => {
+    const el = document.getElementById(id);
+    if(el){ el.textContent = label; el.className = cls; }
+  });
+}
+
+// ============================================================
+//  SCREEN MANAGEMENT
+// ============================================================
+function showScreen(name){
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById('screen-' + name).classList.add('active');
+  if(name === 'booth') applyRoleUI();
+}
+
+// ============================================================
+//  EVENTS CRUD
+// ============================================================
+function listenEvents(){
+  eventsRef.on('value', snap => {
+    const data = snap.val() || {};
+    renderEventList(data);
+  });
+}
+
+// ★修正②: 0名ブースありフラグ表示
+function renderEventList(data){
+  const list = document.getElementById('event-list');
+  const entries = Object.entries(data).filter(([id,ev]) => {
+    if(activeFilter === 'active')   return !ev.archived;
+    if(activeFilter === 'archived') return ev.archived;
+    return true;
+  }).sort((a,b) => (b[1].createdAt||0) - (a[1].createdAt||0));
+
+  if(!entries.length){
+    list.innerHTML = '<p style="color:#bbb;text-align:center;margin-top:40px;font-size:.9rem">表示するイベントがありません</p>';
+    return;
+  }
+  list.innerHTML = entries.map(([id,ev]) => {
+    const booths  = ev.booths ? Object.values(ev.booths) : [];
+    const total   = booths.length;
+    const zeros   = booths.filter(b => !b.count || b.count === 0).length;
+    const visited = total - zeros;
+    const pct     = total ? Math.round(visited / total * 100) : 0;
+    const archivedCls = ev.archived ? ' archived' : '';
+    // ★ 0名ブースがあればカード左に赤ボーダー＋フラグバッジ
+    const hasZeroCls  = (!ev.archived && zeros > 0) ? ' has-zero' : '';
+    const zeroBadge   = (!ev.archived && zeros > 0)
+      ? `<span class="ev-badge badge-zero">🔴 0名ブースあり</span>`
+      : '';
+    const badge = ev.archived
+      ? '<span class="ev-badge badge-done">アーカイブ</span>'
+      : '<span class="ev-badge badge-active">開催中</span>';
+    return `<div class="event-card${archivedCls}${hasZeroCls}" onclick="openEvent('${id}')">
+<div class="ev-actions">
+<button class="icon-btn" onclick="event.stopPropagation();editEvent('${id}')" title="編集">✏️</button>
+<button class="icon-btn" onclick="event.stopPropagation();confirmDeleteEvent('${id}','${(ev.name||'').replace(/'/g,"\\'")}')" title="削除" style="color:#ef5350">🗑️</button>
+</div>
+<div class="ev-name">${badge} ${ev.name||'無題'} ${zeroBadge}</div>
+<div class="ev-meta">
+<span>📅 ${ev.date||'日付未設定'}</span>
+<span>🏥 ${total}ブース</span>
+<span>🟢 訪問あり ${visited} / 🔴 0名 ${zeros}</span>
+<span>達成率 ${pct}%</span>
+</div>
+<div style="margin-top:8px;background:#e0e0e0;border-radius:4px;height:5px">
+<div style="background:var(--green);width:${pct}%;height:100%;border-radius:4px;transition:width .4s"></div>
+</div>
+</div>`;
+  }).join('');
+}
+
+function filterEvents(type){ activeFilter = type; listenEvents(); }
+
+// ============================================================
+//  CREATE / EDIT
+// ============================================================
+function showCreate(editId){
+  document.getElementById('create-title').textContent = editId ? 'イベント編集' : '新規イベント作成';
+  document.getElementById('edit-event-id').value = editId || '';
+  document.getElementById('archive-btn').style.display = editId ? 'block' : 'none';
+  document.getElementById('delete-btn').style.display  = editId ? 'block' : 'none';
+  if(!editId){
+    document.getElementById('ev-name').value   = '';
+    document.getElementById('ev-date').value   = '';
+    document.getElementById('ev-booths').value = '';
+  }
+  showScreen('create');
+}
+
+function editEvent(id){
+  eventsRef.child(id).once('value').then(snap => {
+    const ev = snap.val();
+    document.getElementById('ev-name').value  = ev.name  || '';
+    document.getElementById('ev-date').value  = ev.date  || '';
+    const booths = ev.booths ? Object.values(ev.booths) : [];
+    document.getElementById('ev-booths').value = booths.map(b => `${b.num},${b.name}`).join('\n');
+    showCreate(id);
+  });
+}
+
+function editCurrentEvent(){ editEvent(currentEventId); }
+
+function toggleArchive(){
+  const id = document.getElementById('edit-event-id').value;
+  if(!id) return;
+  eventsRef.child(id).once('value').then(snap => {
+    const archived = !(snap.val().archived || false);
+    eventsRef.child(id).update({ archived });
+    toast(archived ? '📦 アーカイブしました' : '✅ 開催中に戻しました');
+    goEvents();
+  });
+}
+
+function confirmDeleteEvent(id, name){
+  if(!confirm(`「${name}」を完全に削除しますか？\n※ この操作は取り消せません`)) return;
+  eventsRef.child(id).remove().then(() => toast('🗑️ イベントを削除しました'))
+    .catch(e => toast('❌ 削除エラー: ' + e.message));
+}
+
+function deleteEvent(){
+  const id   = document.getElementById('edit-event-id').value;
+  const name = document.getElementById('ev-name').value || 'このイベント';
+  if(!id) return;
+  if(!confirm(`「${name}」を完全に削除しますか？\n※ この操作は取り消せません`)) return;
+  eventsRef.child(id).remove().then(() => { toast('🗑️ イベントを削除しました'); goEvents(); })
+    .catch(e => toast('❌ 削除エラー: ' + e.message));
+}
+
+function saveEvent(){
+  const name   = document.getElementById('ev-name').value.trim();
+  const date   = document.getElementById('ev-date').value;
+  const raw    = document.getElementById('ev-booths').value.trim();
+  const editId = document.getElementById('edit-event-id').value;
+
+  if(!name){ toast('⚠ イベント名を入力してください'); return; }
+  if(!raw) { toast('⚠ ブース一覧を入力してください'); return; }
+
+  const booths = {};
+  raw.split('\n').forEach(line => {
+    const parts = line.trim().split(',');
+    if(parts.length < 2) return;
+    const num   = parts[0].trim();
+    const bname = parts.slice(1).join(',').trim();
+    if(num === '' || !bname) return;
+    booths[`b${num}`] = { num, name: bname, count: 0 };
+  });
+
+  if(!Object.keys(booths).length){ toast('⚠ ブースを正しく入力してください（番号,名称）'); return; }
+  localStorage.setItem(LAST_TEMPLATE_KEY, raw);
+
+  const payload = { name, date, archived: false, updatedAt: Date.now() };
+
+  if(editId){
+    eventsRef.child(editId).once('value').then(snap => {
+      const oldBooths = snap.val().booths || {};
+      Object.keys(booths).forEach(k => {
+        if(oldBooths[k]) booths[k].count = oldBooths[k].count || 0;
+      });
+      payload.booths = booths;
+      eventsRef.child(editId).update(payload).then(() => { toast('✅ 更新しました'); goEvents(); });
+    });
+  } else {
+    payload.booths    = booths;
+    payload.createdAt = Date.now();
+    eventsRef.push(payload).then(() => { toast('✅ イベントを作成しました'); goEvents(); });
+  }
+}
+
+function insertTemplate(){
+  const t = localStorage.getItem(LAST_TEMPLATE_KEY);
+  if(t) document.getElementById('ev-booths').value = t;
+  else  toast('前回のテンプレートがありません');
+}
+
+// ============================================================
+//  BOOTH SCREEN
+// ============================================================
+function openEvent(id){
+  currentEventId = id;
+  if(boothsRef) boothsRef.off();
+  boothsRef = db.ref(`events/${id}/booths`);
+
+  eventsRef.child(id).once('value').then(snap => {
+    currentEventData = snap.val();
+    document.getElementById('booth-event-name').textContent =
+      (currentEventData.name || '') + (currentEventData.date ? '　' + currentEventData.date : '');
+  });
+
+  boothsRef.on('value', snap => {
+    const data = snap.val() || {};
+    renderGrid(data);
+    updateStats(data);
+    if(document.getElementById('zero-panel').style.display === 'block') renderZeroPanel(data);
+  });
+
+  showScreen('booth');
+  history.replaceState({}, '', location.pathname + '?event=' + id);
+}
+
+function renderGrid(data){
+  const grid   = document.getElementById('grid');
+  const booths = Object.values(data).sort((a,b) => Number(a.num) - Number(b.num));
+  grid.innerHTML = booths.map(b => {
+    const v   = b.count || 0;
+    const cls = v === 0 ? 'zero' : 'visited';
+    return `<div class="card ${cls}" id="card-b${b.num}">
+<div class="card-num">No.${b.num}</div>
+<div class="card-name">${b.name}</div>
+<div class="counter">
+<button class="cbtn minus" onclick="change('b${b.num}',-1)">−</button>
+<span class="cval" id="v-b${b.num}">${v}</span>
+<button class="cbtn plus"  onclick="change('b${b.num}',+1)">＋</button>
+</div>
+</div>`;
+  }).join('');
+}
+
+function change(key, delta){
+  if(locked) return;
+  boothsRef.child(key).transaction(booth => {
+    if(!booth) return booth;
+    booth.count = Math.max(0, (booth.count || 0) + delta);
+    return booth;
+  });
+}
+
+function updateStats(data){
+  const booths = Object.values(data);
+  const total  = booths.length;
+  const zeros  = booths.filter(b => !b.count || b.count === 0).length;
+  const sum    = booths.reduce((s,b) => s + (b.count || 0), 0);
+  document.getElementById('s-total').textContent  = total;
+  document.getElementById('s-zero').textContent   = zeros;
+  document.getElementById('s-active').textContent = total - zeros;
+  document.getElementById('s-sum').textContent    = sum;
+}
+
+function renderZeroPanel(data){
+  if(!data){ boothsRef.once('value').then(s => renderZeroPanel(s.val() || {})); return; }
+  const zeros = Object.values(data).filter(b => !b.count || b.count === 0)
+    .sort((a,b) => Number(a.num) - Number(b.num));
+  const panel = document.getElementById('zero-panel');
+  if(!zeros.length){ panel.style.display = 'none'; return; }
+  panel.style.display = 'block';
+  document.getElementById('zero-tags').innerHTML =
+    zeros.map(b => `<span class="ztag">🔴 No.${b.num}　${b.name}</span>`).join('');
+}
+
+function extractZero(){
+  renderZeroPanel(null);
+  document.querySelectorAll('.card').forEach(c => {
+    c.classList.toggle('hidden', !c.classList.contains('zero'));
+  });
+  document.getElementById('zero-panel').scrollIntoView({ behavior: 'smooth' });
+}
+
+// ★修正①: v3方式に変更 — 各関数が独立処理（無限ループ解消）
+function filterActive(){
+  document.getElementById('zero-panel').style.display = 'none';
+  document.querySelectorAll('.card').forEach(c => {
+    c.classList.toggle('hidden', c.classList.contains('zero'));
+  });
+}
+
+function showAll(){
+  document.getElementById('zero-panel').style.display = 'none';
+  document.querySelectorAll('.card').forEach(c => c.classList.remove('hidden'));
+}
+
+function closeZeroPanel(){
+  document.getElementById('zero-panel').style.display = 'none';
+  document.querySelectorAll('.card').forEach(c => c.classList.remove('hidden'));
+}
+
+function copyZeroList(){
+  boothsRef.once('value').then(snap => {
+    const data  = snap.val() || {};
+    const ev    = currentEventData;
+    const zeros = Object.values(data).filter(b => !b.count || b.count === 0)
+      .sort((a,b) => Number(a.num) - Number(b.num));
+    const text  = `【誘導対象ブース（訪問者0名）】\n📅 ${ev.name||''} ${ev.date||''}\n\n`
+                + zeros.map(b => `No.${b.num}　${b.name}`).join('\n');
+    navigator.clipboard.writeText(text).then(() => toast('📋 コピーしました！'));
+  });
+}
+
+function confirmReset(){
+  if(!isAdmin()){ toast('⚠ 管理者のみリセットできます'); return; }
+  if(!confirm('このイベントの全カウントを0にリセットしますか？')) return;
+  boothsRef.once('value').then(snap => {
+    const updates = {};
+    Object.keys(snap.val() || {}).forEach(k => { updates[`${k}/count`] = 0; });
+    boothsRef.update(updates).then(() => toast('↺ リセットしました'));
+  });
+}
+
+// ============================================================
+//  PW変更モーダル
+// ============================================================
+function openPwChange(){
+  document.getElementById('new-admin-pw').value     = '';
+  document.getElementById('new-user-pw').value      = '';
+  document.getElementById('confirm-admin-pw').value = '';
+  document.getElementById('pwchange-modal').classList.add('open');
+}
+
+function closePwChange(){
+  document.getElementById('pwchange-modal').classList.remove('open');
+}
+
+async function savePwChange(){
+  const newAdmin  = document.getElementById('new-admin-pw').value;
+  const newUser   = document.getElementById('new-user-pw').value;
+  const confirmPw = document.getElementById('confirm-admin-pw').value;
+
+  if(!newAdmin && !newUser){ toast('⚠ 変更するパスワードを入力してください'); return; }
+  if(!confirmPw){ toast('⚠ 現在の管理者パスワードを入力してください'); return; }
+
+  const confirmHash = await sha256(confirmPw);
+  const snap = await db.ref('config/passwords').once('value');
+  const cfg  = snap.val() || {};
+  const currentAdminHash = cfg.adminHash || DEFAULT_ADMIN_HASH;
+
+  if(confirmHash !== currentAdminHash){
+    toast('❌ 現在の管理者パスワードが違います');
+    return;
+  }
+
+  const updates = {};
+  if(newAdmin) updates.adminHash = await sha256(newAdmin);
+  if(newUser)  updates.userHash  = await sha256(newUser);
+
+  await db.ref('config/passwords').update(updates);
+  toast('✅ パスワードを変更しました');
+  closePwChange();
+
+  if(newAdmin){
+    setTimeout(() => {
+      sessionStorage.clear();
+      toast('🔐 管理者PWを変更しました。再ログインしてください');
+      setTimeout(() => { showScreen('password'); document.getElementById('pw-input').focus(); }, 1500);
+    }, 1000);
+  }
+}
+
+// ============================================================
+//  LOCK MODE
+// ============================================================
+function toggleLock(){
+  locked = !locked;
+  document.body.classList.toggle('locked', locked);
+  document.getElementById('lock-btn').textContent      = locked ? '🔒 閲覧中' : '🔓 編集中';
+  document.getElementById('lock-btn').style.background = locked ? '#ef535055' : '#fff3';
+  document.getElementById('lock-banner').classList.toggle('visible', locked);
+}
+
+// ============================================================
+//  QR / SHARE
+// ============================================================
+function openQR(){
+  const url = location.href;
+  document.getElementById('share-url').textContent = url;
+  const qrDiv = document.getElementById('qrcode');
+  qrDiv.innerHTML = '';
+  new QRCode(qrDiv, { text: url, width: 200, height: 200, correctLevel: QRCode.CorrectLevel.M });
+  document.getElementById('qr-modal').classList.add('open');
+}
+
+function copyUrl(){
+  navigator.clipboard.writeText(location.href).then(() => toast('🔗 URLをコピーしました'));
+}
+
+function closeModal(){ document.getElementById('qr-modal').classList.remove('open'); }
+
+// ============================================================
+//  NAVIGATION
+// ============================================================
+function goEvents(){
+  if(boothsRef){ boothsRef.off(); boothsRef = null; }
+  history.replaceState({}, '', location.pathname);
+  showScreen('events');
+}
+
+// ============================================================
+//  TOAST
+// ============================================================
+function toast(msg){
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2800);
+}
+</script>
+</body>
+</html>
